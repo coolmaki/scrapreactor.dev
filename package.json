@@ -1,0 +1,32 @@
+{
+  "name": "scrapreactor-dev",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18.0"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --max-warnings=0 .",
+    "secrets": "secretlint \"**/*\"",
+    "build": "npm run typecheck && vite build",
+    "test:e2e": "playwright test",
+    "check": "npm run lint && npm run secrets && npm run build && npm run test:e2e"
+  },
+  "dependencies": {
+    "@solidjs/web": "^2.0.6",
+    "@sqlite.org/sqlite-wasm": "^3.55.0-build1",
+    "solid-js": "^2.0.6"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@solidjs/vite-plugin": "^3.0.1",
+    "@types/node": "^26.6.12",
+    "eslint-plugin-solid": "0.18.1",
+    "oxlint": "1.100.0",
+    "secretlint": "15.5.0",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
