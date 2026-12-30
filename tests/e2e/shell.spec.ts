@@ -9,10 +9,10 @@ test('navigates between site pages and loads Fit only when opened', async ({ pag
   });
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 1 })).toContainText('Keep track');
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('scrapreactor');
   expect(fitRequests).toHaveLength(0);
 
-  await page.getByRole('link', { name: /Browse tools/ }).first().click();
+  await page.getByRole('link', { name: '[tools →]' }).click();
   await expect(page).toHaveURL(/\/tools$/);
   await expect(page.getByRole('heading', { name: 'Tools', level: 1 })).toBeVisible();
   expect(fitRequests).toHaveLength(0);
@@ -44,7 +44,8 @@ test('catalog keeps pinned and recent tools above search', async ({ page }) => {
 
   await catalog.getByRole('link', { name: /Fit Gym progress tracker/ }).click();
   await expect(page.getByRole('heading', { name: 'Fit', level: 1 })).toBeVisible();
-  await page.getByRole('link', { name: 'Tools', exact: true }).click();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/tools$/);
   await expect(recent.getByRole('link', { name: /Fit Gym progress tracker/ })).toBeVisible();
 
   const search = page.getByRole('searchbox', { name: 'Search tools' });

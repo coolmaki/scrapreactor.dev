@@ -7,24 +7,11 @@ import type { Navigate } from './shared/navigation';
 const FitPage = lazy(() => import('./modules/fit/FitPage'));
 const StorageProof = lazy(() => import('./pages/StorageProof'));
 
-function SiteShell(props: { path: string; onNavigate: Navigate; children: JSX.Element }) {
+function SiteShell(props: { children: JSX.Element }) {
   return (
     <div class="site-shell">
       <a class="skip-link" href="#content">Skip to content</a>
-      <header class="site-header">
-        <a class="wordmark" href="/" aria-label="scrapreactor.dev" translate="no" onClick={(event) => props.onNavigate(event, '/')}>
-          scrapreactor<span>.dev</span>
-        </a>
-        <nav aria-label="Main navigation" class="main-nav">
-          <a href="/" aria-current={props.path === '/' ? 'page' : undefined} onClick={(event) => props.onNavigate(event, '/')}>Home</a>
-          <a href="/tools" aria-current={props.path === '/tools' ? 'page' : undefined} onClick={(event) => props.onNavigate(event, '/tools')}>Tools</a>
-        </nav>
-      </header>
       <main id="content" class="site-main">{props.children}</main>
-      <footer class="site-footer">
-        <span>Useful things, kept close.</span>
-        <a href="/storage-proof" onClick={(event) => props.onNavigate(event, '/storage-proof')}>Storage proof</a>
-      </footer>
     </div>
   );
 }
@@ -57,7 +44,7 @@ export default function App() {
 
   return (
     <Switch fallback={
-      <SiteShell path={path()} onNavigate={navigate}>
+      <SiteShell>
         <div class="not-found">
           <h1>Nothing at this address.</h1>
           <p>That tool isn't on the bench yet.</p>
@@ -66,17 +53,17 @@ export default function App() {
       </SiteShell>
     }>
       <Match when={path() === '/'}>
-        <SiteShell path={path()} onNavigate={navigate}>
+        <SiteShell>
           <HomePage onNavigate={navigate} />
         </SiteShell>
       </Match>
       <Match when={path() === '/tools'}>
-        <SiteShell path={path()} onNavigate={navigate}>
+        <SiteShell>
           <ToolsPage pinned={pinned()} recent={recent()} onPin={togglePin} onNavigate={navigate} />
         </SiteShell>
       </Match>
       <Match when={path() === '/fit'}>
-        <SiteShell path={path()} onNavigate={navigate}>
+        <SiteShell>
           <Loading fallback={<p class="route-loading" role="status">Opening Fit…</p>}>
             <FitPage />
           </Loading>
