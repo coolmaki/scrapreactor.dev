@@ -1,15 +1,16 @@
-export type ProofVfs = "opfs-sahpool" | "opfs";
+import type { BindingSpec } from "@sqlite.org/sqlite-wasm";
 
-export type ProofCommand =
-  | { type: "open"; vfs: ProofVfs }
-  | { type: "read" | "close" | "export" }
-  | { type: "save"; text: string }
-  | { type: "import"; bytes: Uint8Array };
+export type DBRequest =
+  | { type: "open"; username: string }
+  | { type: "register"; appName: string; schema: string; version: number }
+  | { type: "exec"; sql: string; params?: BindingSpec }
+  | { type: "query"; sql: string; params?: BindingSpec }
+  | { type: "close" };
 
-export type ProofRequest = ProofCommand & { id: number };
+export type DBMessage = DBRequest & { id: number };
 
-export type ProofResponse = {
+export type DBResponse = {
   id: number;
-  result?: string | Uint8Array;
+  result?: unknown;
   error?: string;
 };

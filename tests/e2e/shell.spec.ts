@@ -1,77 +1,133 @@
 import { expect, test } from "./fixtures";
 
-test("navigates between site pages and loads Fit only when opened", async ({ page }) => {
-  const fitRequests: string[] = [];
+async function seedAccount(page: import("@playwright/test").Page) {
+  await page.evaluate(() => {
+    localStorage.setItem("lastAccount", "test-user");
+    localStorage.setItem("knownAccounts", JSON.stringify(["test-user"]));
+  });
+}
+
+test("navigates between site pages and lazy-loads app modules", async ({ page }) => {
+  const forgeRequests: string[] = [];
   page.on("request", (request) => {
     if (
-      /\/(?:src\/modules\/fit\/FitPage\.tsx|assets\/FitPage-[^/]+\.js)(?:\?|$)/.test(request.url())
+      /\/(?:src\/apps\/forge\/ForgePage\.tsx|assets\/ForgePage-[^/]+\.js)(?:\?|$)/.test(
+        request.url(),
+      )
     ) {
-      fitRequests.push(request.url());
+      forgeRequests.push(request.url());
     }
   });
 
   await page.goto("/");
-  await expect(page.getByRole("heading", { level: 1 })).toContainText("scrapreactor");
-  expect(fitRequests).toHaveLength(0);
+  await seedAccount(page);
+  await page.reload();
+  await expect(page).toHaveURL(/\/apps$/);
 
-  await page.getByRole("link", { name: "[enter]" }).click();
-  await expect(page).toHaveURL(/\/tools$/);
-  await expect(page.getByRole("heading", { name: "Tools", level: 1 })).toBeVisible();
-  expect(fitRequests).toHaveLength(0);
+  // Top bar with welcome message
+  await expect(page.locator(".topbar-welcome")).toContainText("Welcome, test-user.");
+  expect(forgeRequests).toHaveLength(0);
 
-  await page.getByRole("link", { name: /Fit Gym progress tracker/ }).click();
-  await expect(page).toHaveURL(/\/fit$/);
-  await expect(page.getByRole("heading", { name: "Fit", level: 1 })).toBeVisible();
-  expect(fitRequests).toHaveLength(1);
+  // Direct navigation to /forge (lazy-loaded)
+  await page.goto("/forge");
+  await expect(page.getByRole("heading", { name: "Forge", level: 1 })).toBeVisible();
+  expect(forgeRequests.length).toBeGreaterThanOrEqual(1);
 
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "Tools", level: 1 })).toBeVisible();
+  await expect(page.locator(".topbar-welcome")).toContainText("Welcome, test-user.");
   await page.goForward();
-  await expect(page.getByRole("heading", { name: "Fit", level: 1 })).toBeVisible();
-  expect(fitRequests).toHaveLength(1);
+  await expect(page.getByRole("heading", { name: "Forge", level: 1 })).toBeVisible();
+  expect(forgeRequests.length).toBeGreaterThanOrEqual(1);
 });
 
-test("catalog keeps pinned and recent tools above search", async ({ page }) => {
-  await page.goto("/tools");
-  await expect(page.locator(".catalog-section h2")).toHaveText(["Pinned", "Recent", "All tools"]);
-  const pinned = page.getByRole("region", { name: "Pinned" });
-  const recent = page.getByRole("region", { name: "Recent" });
-  const catalog = page.getByRole("region", { name: "All tools" });
-  await expect(pinned).toContainText("Nothing pinned yet");
-  await expect(recent).toContainText("Open a tool");
+test("catalog has bottom tab bar, Favourites, and All Apps with search", async ({ page }) => {
+  await page.goto("/");
+  await seedAccount(page);
+  await page.reload();
+  await expect(page).toHaveURL(/\/apps$/);
 
-  await catalog.getByRole("button", { name: "Pin Fit" }).click();
-  await expect(pinned.getByRole("link", { name: /Fit Gym progress tracker/ })).toBeVisible();
-  await expect(pinned.getByRole("button", { name: "Unpin Fit" })).toHaveAttribute(
-    "aria-pressed",
-    "true",
+  const activePanel = () => page.locator(".catalog-panel.active");
+
+  // Bottom tab bar with 3 icon buttons
+  const tabBar = page.locator(".tab-bar");
+  await expect(tabBar).toBeVisible();
+  const dashboardBtn = tabBar.getByRole("button", { name: "Dashboard" });
+  const favouritesBtn = tabBar.getByRole("button", { name: "Favourites" });
+  const allAppsBtn = tabBar.getByRole("button", { name: "All Apps" });
+  await expect(dashboardBtn).toBeVisible();
+  await expect(favouritesBtn).toBeVisible();
+  await expect(allAppsBtn).toBeVisible();
+
+  // Default tab is All Apps (active)
+  await expect(allAppsBtn).toHaveAttribute("aria-current", "page");
+
+  // Search is visible on All Apps tab
+  await expect(page.locator("#app-search")).toBeVisible();
+
+  // All Apps tab shows 4 apps
+  await expect(activePanel().locator(".app-grid-item")).toHaveCount(4);
+  for (const name of ["Forge", "Fission", "Crypto", "Sudoku"]) {
+    await expect(
+      activePanel()
+        .locator(".app-grid-item")
+        .filter({ has: page.getByRole("img", { name }) }),
+    ).toBeVisible();
+  }
+
+  // Switch to Favourites — empty state
+  await favouritesBtn.click();
+  await expect(favouritesBtn).toHaveAttribute("aria-current", "page");
+  await expect(activePanel()).toContainText("Pin an app to add it here.");
+  // Search is hidden on Favourites tab
+  await expect(page.locator("#app-search")).not.toBeVisible();
+
+  // Switch back to All Apps and pin an app
+  await allAppsBtn.click();
+  const forgeIcon = activePanel()
+    .locator(".app-grid-item")
+    .filter({ has: page.getByRole("img", { name: "Forge" }) });
+  await forgeIcon.hover();
+  await page.waitForTimeout(450);
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.getByRole("button", { name: "Pin" }).click();
+
+  // Now Favourites shows Forge
+  await favouritesBtn.click();
+  await expect(
+    activePanel()
+      .locator(".app-grid-item")
+      .filter({ has: page.getByRole("img", { name: "Forge" }) }),
+  ).toBeVisible();
+
+  // Unpin via hover on the favourites icon
+  const favItem = activePanel()
+    .locator(".app-grid-item")
+    .filter({ has: page.getByRole("img", { name: "Forge" }) });
+  await favItem.hover();
+  await page.waitForTimeout(450);
+  await page.getByRole("button", { name: "Unpin" }).click();
+  await expect(activePanel()).toContainText("Pin an app to add it here.");
+
+  // Dashboard tab shows placeholder
+  await dashboardBtn.click();
+  await expect(dashboardBtn).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".dashboard-lead")).toContainText(
+    "Your activity and progress at a glance.",
   );
-
-  await catalog.getByRole("link", { name: /Fit Gym progress tracker/ }).click();
-  await expect(page.getByRole("heading", { name: "Fit", level: 1 })).toBeVisible();
-  await page.goBack();
-  await expect(page).toHaveURL(/\/tools$/);
-  await expect(recent.getByRole("link", { name: /Fit Gym progress tracker/ })).toBeVisible();
-
-  const search = page.getByRole("searchbox", { name: "Search tools" });
-  await search.fill("gym");
-  await expect(catalog.getByRole("link", { name: /Fit Gym progress tracker/ })).toBeVisible();
-  await search.fill("not a tool");
-  await expect(catalog).toContainText("No tools match");
-  await expect(catalog.getByRole("link", { name: /Fit Gym progress tracker/ })).toHaveCount(0);
-  await expect(pinned.getByRole("link", { name: /Fit Gym progress tracker/ })).toBeVisible();
-  await expect(recent.getByRole("link", { name: /Fit Gym progress tracker/ })).toBeVisible();
-
-  await pinned.getByRole("button", { name: "Unpin Fit" }).click();
-  await expect(pinned).toContainText("Nothing pinned yet");
 });
 
-test("direct module and storage-proof URLs remain accessible", async ({ page }) => {
-  await page.goto("/fit");
-  await expect(page.getByRole("heading", { name: "Fit", level: 1 })).toBeVisible();
-  await page.goto("/storage-proof");
-  await expect(page.getByRole("heading", { name: "Phase 1 — storage proof" })).toBeVisible();
-  await expect(page.locator("#storage-status")).toContainText("ready");
-  await page.getByRole("link", { name: "Back to tools" }).click();
-  await expect(page).toHaveURL(/\/tools$/);
+test("direct /forge URL works with an account", async ({ page }) => {
+  await page.goto("/");
+  await seedAccount(page);
+  await page.reload();
+  await page.goto("/forge");
+  await expect(page.getByRole("heading", { name: "Forge", level: 1 })).toBeVisible();
+});
+
+test("404 page for unknown routes", async ({ page }) => {
+  await page.goto("/");
+  await seedAccount(page);
+  await page.reload();
+  await page.goto("/nothing-here");
+  await expect(page.getByRole("heading", { name: "Nothing at this address." })).toBeVisible();
 });
