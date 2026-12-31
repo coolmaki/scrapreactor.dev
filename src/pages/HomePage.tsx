@@ -1,4 +1,5 @@
 import type { Navigate } from "@/shared/navigation";
+import { getKnownAccounts, getLastAccount } from "@/shared/account";
 
 const SUBLINES = [
   "Shipped hot, tested never.",
@@ -16,6 +17,19 @@ const SUBLINES = [
 export default function HomePage(props: { onNavigate: Navigate }) {
   const subline = SUBLINES[Math.floor(Math.random() * SUBLINES.length)];
 
+  const handleEnter = (event: MouseEvent) => {
+    const known = getKnownAccounts();
+    const last = getLastAccount();
+
+    if (known.length === 0) {
+      props.onNavigate(event, "/account/create");
+    } else if (!last || !known.includes(last)) {
+      props.onNavigate(event, "/account/switch");
+    } else {
+      props.onNavigate(event, "/apps");
+    }
+  };
+
   return (
     <section class="home-hero" aria-labelledby="home-heading">
       <h1 id="home-heading">
@@ -23,7 +37,7 @@ export default function HomePage(props: { onNavigate: Navigate }) {
       </h1>
       <p class="hero-tagline">Instruments of dubious stability.</p>
       <small class="hero-subline">"{subline}"</small>
-      <a class="primary-link" href="/tools" onClick={(event) => props.onNavigate(event, "/tools")}>
+      <a class="primary-link" href="/apps" onClick={handleEnter}>
         [enter]
       </a>
     </section>
