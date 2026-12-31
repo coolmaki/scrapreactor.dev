@@ -1,4 +1,5 @@
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createSignal, For, onSettled, Show } from "solid-js";
+import { ArrowLeftRight, Settings, Gauge, Star, LayoutGrid } from "@/shared/components/Icons";
 import type { Navigate } from "@/shared/navigation";
 import { getApps, type AppManifest } from "@/shared/apps";
 import AppIcon from "@/shared/components/AppIcon";
@@ -14,47 +15,138 @@ type AppsProps = {
   onNavigate: Navigate;
 };
 
+type Tab = "dashboard" | "favourites" | "all";
+const TAB_ORDER: Tab[] = ["dashboard", "favourites", "all"];
+
 export default function AppsPage(props: AppsProps) {
   const allApps = getApps();
-  const [activeTab, setActiveTab] = createSignal<"all" | "coming">("all");
+  const [activeTab, setActiveTab] = createSignal<Tab>("all");
   const [query, setQuery] = createSignal("");
   const [popoverApp, setPopoverApp] = createSignal<AppManifest | null>(null);
   const [popoverPos, setPopoverPos] = createSignal({ x: 0, y: 0 });
+
+  // Desktop hover timers
+  let hoverTimer: ReturnType<typeof setTimeout> | null = null;
+  let closeTimer: ReturnType<typeof setTimeout> | null = null;
+  // Touch long-press timer
   let longPressTimer: ReturnType<typeof setTimeout> | null = null;
+  // Mouse position tracking for desktop popover placement
+  let mouseX = 0;
+  let mouseY = 0;
 
   const pinnedApps = createMemo(() => allApps.filter((a) => props.pinnedApps.includes(a.name)));
 
-  const filteredApps = createMemo(() => {
+  const recent = createMemo(() => {
+    return props.recentApps
+      .map((name) => allApps.find((a) => a.name === name))
+      .filter((a): a is AppManifest => a != null)
+      .slice(0, 5);
+  });
+
+  const allFiltered = createMemo(() => {
     const term = query().trim().toLocaleLowerCase();
-    const recentSet = new Set(props.recentApps);
-    let apps = allApps.filter((a) => a.released);
+    let apps = [...allApps];
     if (term) {
       apps = apps.filter((a) => `${a.name} ${a.description}`.toLocaleLowerCase().includes(term));
     }
-    const sorted = [...apps];
-    sorted.sort((a, b) => {
-      const aRecent = recentSet.has(a.name) ? 1 : 0;
-      const bRecent = recentSet.has(b.name) ? 1 : 0;
-      if (aRecent !== bRecent) return bRecent - aRecent;
-      return (b.releasedAt ?? "").localeCompare(a.releasedAt ?? "");
-    });
-    return sorted;
+    apps.sort((a, b) => (b.releasedAt ?? "").localeCompare(a.releasedAt ?? ""));
+    return apps;
   });
 
-  const comingApps = createMemo(() => allApps.filter((a) => !a.released));
-
   const closePopover = () => setPopoverApp(null);
+
+  const panelClass = (tab: Tab) => {
+    const current = activeTab();
+    const ti = TAB_ORDER.indexOf(tab);
+    const ai = TAB_ORDER.indexOf(current);
+    return {
+      "catalog-panel": true,
+      active: ti === ai,
+      "slide-left": ti < ai,
+      "slide-right": ti > ai,
+    };
+  };
+
+  // Sliding tab indicator
+  let tabBarRef: HTMLElement | undefined;
+  const [indicatorStyle, setIndicatorStyle] = createSignal({ left: "0px", width: "0px" });
+
+  const updateIndicator = () => {
+    const bar = tabBarRef;
+    if (!bar) return;
+    const activeBtn = bar.querySelector<HTMLElement>(".tab-bar-btn.active");
+    if (!activeBtn) return;
+    const barRect = bar.getBoundingClientRect();
+    const btnRect = activeBtn.getBoundingClientRect();
+    setIndicatorStyle({
+      left: `${btnRect.left - barRect.left}px`,
+      width: `${btnRect.width}px`,
+    });
+  };
+
+  createEffect(
+    () => activeTab(),
+    () => void requestAnimationFrame(updateIndicator),
+  );
+
+  onSettled(() => {
+    const bar = tabBarRef;
+    if (!bar) return;
+    const ro = new ResizeObserver(() => updateIndicator());
+    ro.observe(bar);
+    updateIndicator();
+    return () => ro.disconnect();
+  });
 
   const openPopover = (app: AppManifest, x: number, y: number) => {
     setPopoverApp(app);
     setPopoverPos({ x, y });
   };
 
-  const handleContextMenu = (app: AppManifest, e: MouseEvent) => {
-    e.preventDefault();
-    openPopover(app, e.clientX, e.clientY);
+  const cancelHoverTimers = () => {
+    if (hoverTimer) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
   };
 
+  // Desktop: hover to open
+  const handleMouseMove = (e: MouseEvent) => {
+    mouseX = e.clientX;
+    mouseY = e.clientY;
+  };
+
+  const handleIconEnter = (app: AppManifest) => {
+    cancelHoverTimers();
+    hoverTimer = setTimeout(() => openPopover(app, mouseX, mouseY), 400);
+  };
+
+  const handleIconLeave = () => {
+    if (hoverTimer) {
+      clearTimeout(hoverTimer);
+      hoverTimer = null;
+    }
+    if (popoverApp()) {
+      closeTimer = setTimeout(() => closePopover(), 200);
+    }
+  };
+
+  const handlePopoverEnter = () => {
+    if (closeTimer) {
+      clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+  };
+
+  const handlePopoverLeave = () => {
+    closeTimer = setTimeout(() => closePopover(), 200);
+  };
+
+  // Touch: long-press to open
   const startLongPress = (app: AppManifest) => {
     longPressTimer = setTimeout(() => openPopover(app, 0, 0), 600);
   };
@@ -66,8 +158,35 @@ export default function AppsPage(props: AppsProps) {
     }
   };
 
+  // Per-item handlers: hover on desktop, long-press on touch
+  const iconHoverHandlers = (app: AppManifest) =>
+    isTouchDevice
+      ? ({
+          onPointerDown: () => startLongPress(app),
+          onPointerUp: cancelLongPress,
+          onPointerLeave: cancelLongPress,
+        } as const)
+      : ({
+          onMouseMove: handleMouseMove,
+          onMouseEnter: () => handleIconEnter(app),
+          onMouseLeave: handleIconLeave,
+        } as const);
+
+  const AppGridItem = (app: AppManifest) => (
+    <div class="app-grid-item" {...iconHoverHandlers(app)}>
+      <a
+        href={app.path}
+        class="app-grid-link"
+        onClick={(e) => props.onNavigate(e, app.path as Parameters<Navigate>[1])}
+        aria-label={app.name}
+      >
+        <AppIcon app={app} />
+      </a>
+    </div>
+  );
+
   return (
-    <div class="catalog">
+    <div class="catalog" onMouseMove={isTouchDevice ? undefined : handleMouseMove}>
       {/* Top bar */}
       <div class="apps-topbar">
         <button
@@ -76,19 +195,7 @@ export default function AppsPage(props: AppsProps) {
           aria-label="Switch account"
           onClick={(e) => props.onNavigate(e, "/account/switch")}
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-          >
-            <path d="M4 7h12l-3-3" />
-            <path d="M16 13H4l3 3" />
-          </svg>
+          <ArrowLeftRight size={20} strokeWidth={1.5} />
         </button>
         <span class="topbar-welcome">Welcome, {props.username}.</span>
         <button
@@ -97,76 +204,56 @@ export default function AppsPage(props: AppsProps) {
           aria-label="Settings"
           onClick={(e) => props.onNavigate(e, "/account/settings")}
         >
-          <svg
-            width="20"
-            height="20"
-            viewBox="0 0 20 20"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.5"
-            stroke-linecap="round"
-          >
-            <circle cx="10" cy="10" r="3" />
-            <path d="M10 2v2m0 12v2M2 10h2m12 0h2M4.93 4.93l1.41 1.41m7.32 7.32l1.41 1.41M4.93 15.07l1.41-1.41m7.32-7.32l1.41-1.41" />
-          </svg>
+          <Settings size={20} strokeWidth={1.5} />
         </button>
       </div>
 
-      {/* Pinned section */}
-      <section class="catalog-section" aria-labelledby="pinned-heading">
-        <SectionHeader text="[Pinned]" />
-        <Show
-          when={pinnedApps().length > 0}
-          fallback={<p class="empty-line">Pin an app to keep it here.</p>}
-        >
+      {/* Tab content */}
+      <div class="catalog-content">
+        {/* Dashboard */}
+        <div class={panelClass("dashboard")}>
+          <div class="dashboard-placeholder">
+            <Gauge size={64} strokeWidth={1} />
+            <p class="dashboard-lead">Your activity and progress at a glance.</p>
+            <p class="dashboard-hint">Widgets ship post-MVP.</p>
+          </div>
+        </div>
+
+        {/* Favourites */}
+        <div class={panelClass("favourites")}>
+          <Show
+            when={pinnedApps().length > 0}
+            fallback={<p class="empty-line">Pin an app to add it here.</p>}
+          >
+            <div class="app-grid">
+              <For each={pinnedApps()}>{AppGridItem}</For>
+            </div>
+          </Show>
+        </div>
+
+        {/* All Apps */}
+        <div class={panelClass("all")}>
+          <Show when={recent().length > 0}>
+            <SectionHeader text="[Recent]" />
+            <div class="app-grid">
+              <For each={recent()}>{AppGridItem}</For>
+            </div>
+          </Show>
+          <SectionHeader text="[All]" />
           <div class="app-grid">
-            <For each={pinnedApps()}>
-              {(app) => (
-                <div
-                  class="app-grid-item"
-                  onContextMenu={(e) => handleContextMenu(app, e)}
-                  onPointerDown={isTouchDevice ? () => startLongPress(app) : undefined}
-                  onPointerUp={isTouchDevice ? cancelLongPress : undefined}
-                  onPointerLeave={isTouchDevice ? cancelLongPress : undefined}
-                >
-                  <a
-                    href={app.path}
-                    class="app-grid-link"
-                    onClick={(e) => props.onNavigate(e, app.path as Parameters<Navigate>[1])}
-                    aria-label={app.name}
-                  >
-                    <AppIcon app={app} />
-                  </a>
-                </div>
-              )}
+            <For
+              each={allFiltered()}
+              fallback={<p class="empty-line">No apps match "{query()}".</p>}
+            >
+              {AppGridItem}
             </For>
           </div>
-        </Show>
-      </section>
+        </div>
+      </div>
 
-      {/* Tabs in section header */}
-      <section class="catalog-section">
-        <SectionHeader>
-          <button
-            class={["tab", { active: activeTab() === "all" }]}
-            role="tab"
-            aria-selected={activeTab() === "all" ? "true" : "false"}
-            onClick={() => setActiveTab("all")}
-          >
-            [All]
-          </button>
-          <button
-            class={["tab", { active: activeTab() === "coming" }]}
-            role="tab"
-            aria-selected={activeTab() === "coming" ? "true" : "false"}
-            onClick={() => setActiveTab("coming")}
-          >
-            [Coming Soon]
-          </button>
-        </SectionHeader>
-
-        {/* All tab */}
-        <Show when={activeTab() === "all"}>
+      {/* Search bar — only on All Apps tab, above tab bar */}
+      <Show when={activeTab() === "all"}>
+        <div class="catalog-search-bar">
           <input
             id="app-search"
             type="search"
@@ -175,54 +262,40 @@ export default function AppsPage(props: AppsProps) {
             value={query()}
             onInput={(e) => setQuery(e.currentTarget.value)}
           />
-          <div class="app-grid" style={{ "margin-top": "1rem" }}>
-            <For
-              each={filteredApps()}
-              fallback={<p class="empty-line">No apps match "{query()}".</p>}
-            >
-              {(app) => (
-                <div
-                  class="app-grid-item"
-                  onContextMenu={(e) => handleContextMenu(app, e)}
-                  onPointerDown={isTouchDevice ? () => startLongPress(app) : undefined}
-                  onPointerUp={isTouchDevice ? cancelLongPress : undefined}
-                  onPointerLeave={isTouchDevice ? cancelLongPress : undefined}
-                >
-                  <a
-                    href={app.path}
-                    class="app-grid-link"
-                    onClick={(e) => props.onNavigate(e, app.path as Parameters<Navigate>[1])}
-                    aria-label={app.name}
-                  >
-                    <AppIcon app={app} />
-                  </a>
-                </div>
-              )}
-            </For>
-          </div>
-        </Show>
+        </div>
+      </Show>
 
-        {/* Coming Soon tab */}
-        <Show when={activeTab() === "coming"}>
-          <Show
-            when={comingApps().length > 0}
-            fallback={<p class="empty-line">Nothing in the pipeline yet.</p>}
-          >
-            <div class="app-grid">
-              <For each={comingApps()}>
-                {(app) => (
-                  <div
-                    class="app-grid-item app-grid-disabled"
-                    aria-label={`${app.name} (coming soon)`}
-                  >
-                    <AppIcon app={app} />
-                  </div>
-                )}
-              </For>
-            </div>
-          </Show>
-        </Show>
-      </section>
+      {/* Bottom tab bar */}
+      <nav class="tab-bar" ref={(el) => (tabBarRef = el)} aria-label="App views">
+        <div class="tab-bar-indicator" style={indicatorStyle()} />
+        <button
+          type="button"
+          class={["tab-bar-btn", { active: activeTab() === "dashboard" }]}
+          aria-label="Dashboard"
+          aria-current={activeTab() === "dashboard" ? "page" : undefined}
+          onClick={() => setActiveTab("dashboard")}
+        >
+          <Gauge size={40} strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          class={["tab-bar-btn", { active: activeTab() === "favourites" }]}
+          aria-label="Favourites"
+          aria-current={activeTab() === "favourites" ? "page" : undefined}
+          onClick={() => setActiveTab("favourites")}
+        >
+          <Star size={40} strokeWidth={1.5} />
+        </button>
+        <button
+          type="button"
+          class={["tab-bar-btn", { active: activeTab() === "all" }]}
+          aria-label="All Apps"
+          aria-current={activeTab() === "all" ? "page" : undefined}
+          onClick={() => setActiveTab("all")}
+        >
+          <LayoutGrid size={40} strokeWidth={1.5} />
+        </button>
+      </nav>
 
       {/* Popover */}
       <Show when={popoverApp()}>
@@ -233,17 +306,16 @@ export default function AppsPage(props: AppsProps) {
             x={popoverPos().x}
             y={popoverPos().y}
             callbacks={{
-              onOpen: () => {
-                const a = app();
-                closePopover();
-                const event = new MouseEvent("click") as unknown as MouseEvent;
-                props.onNavigate(event, a.path as Parameters<Navigate>[1]);
-              },
               onTogglePin: () => {
                 props.onTogglePin(app().name);
                 closePopover();
               },
-              onClose: closePopover,
+              onClose: () => {
+                cancelHoverTimers();
+                closePopover();
+              },
+              onHoverEnter: handlePopoverEnter,
+              onHoverLeave: handlePopoverLeave,
             }}
           />
         )}

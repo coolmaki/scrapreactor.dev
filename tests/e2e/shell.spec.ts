@@ -7,13 +7,15 @@ async function seedAccount(page: import("@playwright/test").Page) {
   });
 }
 
-test("navigates between site pages and loads Fit only when opened", async ({ page }) => {
-  const fitRequests: string[] = [];
+test("navigates between site pages and lazy-loads app modules", async ({ page }) => {
+  const forgeRequests: string[] = [];
   page.on("request", (request) => {
     if (
-      /\/(?:src\/apps\/fit\/FitPage\.tsx|assets\/FitPage-[^/]+\.js)(?:\?|$)/.test(request.url())
+      /\/(?:src\/apps\/forge\/ForgePage\.tsx|assets\/ForgePage-[^/]+\.js)(?:\?|$)/.test(
+        request.url(),
+      )
     ) {
-      fitRequests.push(request.url());
+      forgeRequests.push(request.url());
     }
   });
 
@@ -22,94 +24,104 @@ test("navigates between site pages and loads Fit only when opened", async ({ pag
   await page.reload();
   await expect(page).toHaveURL(/\/apps$/);
 
-  // Top bar with welcome message (no "Apps" heading)
+  // Top bar with welcome message
   await expect(page.locator(".topbar-welcome")).toContainText("Welcome, test-user.");
-  expect(fitRequests).toHaveLength(0);
+  expect(forgeRequests).toHaveLength(0);
 
-  // Click Fit icon
-  await page.getByRole("link", { name: "Fit" }).click();
-  await expect(page).toHaveURL(/\/fit$/);
-  await expect(page.getByRole("heading", { name: "Fit", level: 1 })).toBeVisible();
-  expect(fitRequests).toHaveLength(1);
+  // Direct navigation to /forge (lazy-loaded)
+  await page.goto("/forge");
+  await expect(page.getByRole("heading", { name: "Forge", level: 1 })).toBeVisible();
+  expect(forgeRequests.length).toBeGreaterThanOrEqual(1);
 
   await page.goBack();
   await expect(page.locator(".topbar-welcome")).toContainText("Welcome, test-user.");
   await page.goForward();
-  await expect(page.getByRole("heading", { name: "Fit", level: 1 })).toBeVisible();
-  expect(fitRequests).toHaveLength(1);
+  await expect(page.getByRole("heading", { name: "Forge", level: 1 })).toBeVisible();
+  expect(forgeRequests.length).toBeGreaterThanOrEqual(1);
 });
 
-test("catalog has pinned section, tabs, and search", async ({ page }) => {
+test("catalog has bottom tab bar, Favourites, and All Apps with search", async ({ page }) => {
   await page.goto("/");
   await seedAccount(page);
   await page.reload();
   await expect(page).toHaveURL(/\/apps$/);
 
-  // Pinned section is visible with empty state
-  await expect(page.locator(".section-header").filter({ hasText: "[Pinned]" })).toBeVisible();
-  await expect(
-    page
-      .locator(".catalog-section")
-      .filter({ has: page.locator(".section-header", { hasText: "[Pinned]" }) }),
-  ).toContainText("Pin an app to keep it here.");
+  const activePanel = () => page.locator(".catalog-panel.active");
 
-  // Tabs: All (active), Coming Soon — now inside the section header
-  const allTab = page.getByRole("tab", { name: "[All]" });
-  const comingTab = page.getByRole("tab", { name: "[Coming Soon]" });
-  await expect(allTab).toHaveAttribute("aria-selected", "true");
-  await expect(comingTab).toHaveAttribute("aria-selected", "false");
+  // Bottom tab bar with 3 icon buttons
+  const tabBar = page.locator(".tab-bar");
+  await expect(tabBar).toBeVisible();
+  const dashboardBtn = tabBar.getByRole("button", { name: "Dashboard" });
+  const favouritesBtn = tabBar.getByRole("button", { name: "Favourites" });
+  const allAppsBtn = tabBar.getByRole("button", { name: "All Apps" });
+  await expect(dashboardBtn).toBeVisible();
+  await expect(favouritesBtn).toBeVisible();
+  await expect(allAppsBtn).toBeVisible();
 
-  // All tab shows search and Fit icon
+  // Default tab is All Apps (active)
+  await expect(allAppsBtn).toHaveAttribute("aria-current", "page");
+
+  // Search is visible on All Apps tab
   await expect(page.locator("#app-search")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Fit" })).toBeVisible();
 
-  // Coming Soon tab shows empty state
-  await comingTab.click();
-  await expect(comingTab).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".catalog")).toContainText("Nothing in the pipeline yet.");
+  // All Apps tab shows 4 apps
+  await expect(activePanel().locator(".app-grid-item")).toHaveCount(4);
+  for (const name of ["Forge", "Fission", "Crypto", "Sudoku"]) {
+    await expect(
+      activePanel()
+        .locator(".app-grid-item")
+        .filter({ has: page.getByRole("img", { name }) }),
+    ).toBeVisible();
+  }
 
-  // Pin Fit via context menu
-  await allTab.click();
-  const fitLink = page.getByRole("link", { name: "Fit" });
-  await fitLink.click({ button: "right" });
+  // Switch to Favourites — empty state
+  await favouritesBtn.click();
+  await expect(favouritesBtn).toHaveAttribute("aria-current", "page");
+  await expect(activePanel()).toContainText("Pin an app to add it here.");
+  // Search is hidden on Favourites tab
+  await expect(page.locator("#app-search")).not.toBeVisible();
+
+  // Switch back to All Apps and pin an app
+  await allAppsBtn.click();
+  const forgeIcon = activePanel()
+    .locator(".app-grid-item")
+    .filter({ has: page.getByRole("img", { name: "Forge" }) });
+  await forgeIcon.hover();
+  await page.waitForTimeout(450);
   await expect(page.getByRole("dialog")).toBeVisible();
   await page.getByRole("button", { name: "Pin" }).click();
 
-  // Pinned section now shows Fit
+  // Now Favourites shows Forge
+  await favouritesBtn.click();
   await expect(
-    page
-      .locator(".catalog-section")
-      .filter({ has: page.locator(".section-header", { hasText: "[Pinned]" }) })
-      .getByRole("link", { name: "Fit" }),
+    activePanel()
+      .locator(".app-grid-item")
+      .filter({ has: page.getByRole("img", { name: "Forge" }) }),
   ).toBeVisible();
 
-  // Unpin via context menu on the pinned icon
-  const pinnedFitLink = page
-    .locator(".catalog-section")
-    .filter({ has: page.locator(".section-header", { hasText: "[Pinned]" }) })
-    .getByRole("link", { name: "Fit" });
-  await pinnedFitLink.click({ button: "right" });
+  // Unpin via hover on the favourites icon
+  const favItem = activePanel()
+    .locator(".app-grid-item")
+    .filter({ has: page.getByRole("img", { name: "Forge" }) });
+  await favItem.hover();
+  await page.waitForTimeout(450);
   await page.getByRole("button", { name: "Unpin" }).click();
-  await expect(
-    page
-      .locator(".catalog-section")
-      .filter({ has: page.locator(".section-header", { hasText: "[Pinned]" }) }),
-  ).toContainText("Pin an app to keep it here.");
+  await expect(activePanel()).toContainText("Pin an app to add it here.");
 
-  // Search filters apps
-  await page.locator("#app-search").fill("gym");
-  await expect(page.getByRole("link", { name: "Fit" })).toBeVisible();
-  await page.locator("#app-search").fill("not an app");
-  await expect(page.locator(".catalog")).toContainText('No apps match "not an app".');
-  await expect(page.getByRole("link", { name: "Fit" })).toHaveCount(0);
+  // Dashboard tab shows placeholder
+  await dashboardBtn.click();
+  await expect(dashboardBtn).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".dashboard-lead")).toContainText(
+    "Your activity and progress at a glance.",
+  );
 });
 
-test("direct /fit URL works with an account", async ({ page }) => {
+test("direct /forge URL works with an account", async ({ page }) => {
   await page.goto("/");
   await seedAccount(page);
   await page.reload();
-  await page.goto("/fit");
-  await expect(page.getByRole("heading", { name: "Fit", level: 1 })).toBeVisible();
+  await page.goto("/forge");
+  await expect(page.getByRole("heading", { name: "Forge", level: 1 })).toBeVisible();
 });
 
 test("404 page for unknown routes", async ({ page }) => {

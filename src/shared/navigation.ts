@@ -4,6 +4,9 @@ export type SitePath =
   | "/account/create"
   | "/account/switch"
   | "/account/settings"
-  | "/fit";
+  | "/forge"
+  | "/fission"
+  | "/crypto"
+  | "/sudoku";
 
 export type Navigate = (event: MouseEvent, path: SitePath) => void;

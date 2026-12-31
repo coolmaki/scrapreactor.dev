@@ -3,9 +3,10 @@ import type { AppManifest } from "@/shared/apps";
 import { isTouchDevice } from "@/shared/device";
 
 export type PopoverCallbacks = {
-  onOpen: () => void;
   onTogglePin: () => void;
   onClose: () => void;
+  onHoverEnter?: () => void;
+  onHoverLeave?: () => void;
 };
 
 export default function AppPopover(props: {
@@ -25,20 +26,15 @@ export default function AppPopover(props: {
 
   return (
     <>
-      <div class="app-popover-backdrop" onClick={() => props.callbacks.onClose()} />
+      {isTouchDevice && (
+        <div class="app-popover-backdrop" onClick={() => props.callbacks.onClose()} />
+      )}
       {isTouchDevice ? (
         <div class="app-bottom-sheet" role="dialog" aria-label={props.app.name}>
           <h3>{props.app.name}</h3>
           <p>{props.app.description}</p>
           <div class="popover-actions">
-            <button type="button" class="popover-btn popover-open" onClick={props.callbacks.onOpen}>
-              Open
-            </button>
-            <button
-              type="button"
-              class="popover-btn popover-pin"
-              onClick={props.callbacks.onTogglePin}
-            >
+            <button type="button" class="popover-btn" onClick={props.callbacks.onTogglePin}>
               {props.pinned ? "Unpin" : "Pin"}
             </button>
           </div>
@@ -49,18 +45,13 @@ export default function AppPopover(props: {
           role="dialog"
           aria-label={props.app.name}
           style={{ left: `${props.x}px`, top: `${props.y + 4}px` }}
+          onMouseEnter={() => props.callbacks.onHoverEnter?.()}
+          onMouseLeave={() => props.callbacks.onHoverLeave?.()}
         >
           <h3>{props.app.name}</h3>
           <p>{props.app.description}</p>
           <div class="popover-actions">
-            <button type="button" class="popover-btn popover-open" onClick={props.callbacks.onOpen}>
-              Open
-            </button>
-            <button
-              type="button"
-              class="popover-btn popover-pin"
-              onClick={props.callbacks.onTogglePin}
-            >
+            <button type="button" class="popover-btn" onClick={props.callbacks.onTogglePin}>
               {props.pinned ? "Unpin" : "Pin"}
             </button>
           </div>

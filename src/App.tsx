@@ -18,7 +18,10 @@ import type { Navigate } from "@/shared/navigation";
 import { addKnownAccount, getLastAccount, setLastAccount } from "@/shared/account";
 import { DBClient } from "@/shared/db/client";
 
-const FitPage = lazy(() => import("@/apps/fit/FitPage"));
+const ForgePage = lazy(() => import("@/apps/forge/ForgePage"));
+const FissionPage = lazy(() => import("@/apps/fission/FissionPage"));
+const CryptoPage = lazy(() => import("@/apps/crypto/CryptoPage"));
+const SudokuPage = lazy(() => import("@/apps/sudoku/SudokuPage"));
 
 function SiteShell(props: { children: JSX.Element }) {
   return (
@@ -34,6 +37,14 @@ function SiteShell(props: { children: JSX.Element }) {
 }
 
 const PUBLIC_PATHS = ["/", "/account/create", "/account/switch"];
+
+/** App paths that should be tracked as recently accessed. */
+const APP_PATHS: Record<string, string> = {
+  "/forge": "Forge",
+  "/fission": "Fission",
+  "/crypto": "Crypto",
+  "/sudoku": "Sudoku",
+};
 
 export default function App() {
   const [path, setPath] = createSignal(window.location.pathname);
@@ -98,17 +109,21 @@ export default function App() {
     },
   );
 
+  const trackRecent = (next: string) => {
+    const name = APP_PATHS[next];
+    if (!name) return;
+    setRecentApps((prev) => {
+      if (prev.includes(name)) return prev;
+      return [name, ...prev];
+    });
+  };
+
   // Popstate listener.
   onSettled(() => {
     const onPopState = () => {
       const next = window.location.pathname;
       setPath(next);
-      if (next === "/fit") {
-        setRecentApps((prev) => {
-          if (prev.includes("Fit")) return prev;
-          return ["Fit", ...prev];
-        });
-      }
+      trackRecent(next);
     };
     window.addEventListener("popstate", onPopState);
     return () => window.removeEventListener("popstate", onPopState);
@@ -127,12 +142,7 @@ export default function App() {
     event.preventDefault();
     if (window.location.pathname !== next) window.history.pushState(null, "", next);
     setPath(next);
-    if (next === "/fit") {
-      setRecentApps((prev) => {
-        if (prev.includes("Fit")) return prev;
-        return ["Fit", ...prev];
-      });
-    }
+    trackRecent(next);
     window.scrollTo(0, 0);
   };
 
@@ -212,26 +222,56 @@ export default function App() {
           </Show>
         </SiteShell>
       </Match>
-      <Match when={path() === "/fit"}>
+      <Match when={path() === "/forge"}>
         <SiteShell>
-          <Show
-            when={username()}
+          <Loading
             fallback={
               <p class="route-loading" role="status">
-                Opening Fit…
+                Opening Forge…
               </p>
             }
           >
-            <Loading
-              fallback={
-                <p class="route-loading" role="status">
-                  Opening Fit…
-                </p>
-              }
-            >
-              <FitPage dbClient={dbClient()} />
-            </Loading>
-          </Show>
+            <ForgePage />
+          </Loading>
+        </SiteShell>
+      </Match>
+      <Match when={path() === "/fission"}>
+        <SiteShell>
+          <Loading
+            fallback={
+              <p class="route-loading" role="status">
+                Opening Fission…
+              </p>
+            }
+          >
+            <FissionPage />
+          </Loading>
+        </SiteShell>
+      </Match>
+      <Match when={path() === "/crypto"}>
+        <SiteShell>
+          <Loading
+            fallback={
+              <p class="route-loading" role="status">
+                Opening Crypto…
+              </p>
+            }
+          >
+            <CryptoPage />
+          </Loading>
+        </SiteShell>
+      </Match>
+      <Match when={path() === "/sudoku"}>
+        <SiteShell>
+          <Loading
+            fallback={
+              <p class="route-loading" role="status">
+                Opening Sudoku…
+              </p>
+            }
+          >
+            <SudokuPage />
+          </Loading>
         </SiteShell>
       </Match>
     </Switch>
