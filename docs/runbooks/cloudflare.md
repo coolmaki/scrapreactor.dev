@@ -11,12 +11,21 @@ with Git integration — no Wrangler CLI or Workers needed.
 
    | Setting | Value |
    |----------|-------|
-   | Production branch | `main` |
+   | Production branch | `live` |
    | Build command | `npm run build` |
    | Build output directory | `dist` |
    | Framework preset | None |
 
-3. Deploy. Cloudflare runs the build on every push to `main`.
+3. Deploy. Cloudflare runs the build on every push to `live`.
+
+## Branch strategy
+
+- `main` is the development branch — day-to-day work, messy commits.
+  Pushing to `main` does **not** trigger CI or a deploy.
+- `live` is the production branch. Squash-merge from `main` into `live`
+  when you're ready to ship. Every push to `live` triggers CI and a deploy.
+- Cloudflare Pages creates preview deployments for every non-`live` branch
+  automatically. Previews from `main` are harmless — ignore them.
 
 ## How it works
 
@@ -25,8 +34,6 @@ with Git integration — no Wrangler CLI or Workers needed.
 - `public/_headers` is copied into `dist/_headers` during the build.
   Cloudflare reads it and serves the COOP/COEP headers required by
   `@sqlite.org/sqlite-wasm` for OPFS access.
-- Preview deployments are created automatically for every push to a
-  non-`main` branch.
 
 ## Cache note
 

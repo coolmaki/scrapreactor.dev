@@ -1,7 +1,15 @@
 # GitHub CI/CD
 
-CI runs on every push and on pull requests to `main`.
+CI runs on every push and on pull requests to `live`.
 The workflow lives in `.github/workflows/ci.yml`.
+
+## Branch strategy
+
+- `main` — development branch. Push freely; no CI triggers.
+- `live` — production branch. Squash-merge from `main` when a batch
+  of changes is ready. Every push and PR to `live` triggers CI.
+- Cloudflare Pages deploys on push to `live` (see
+  `docs/runbooks/cloudflare.md`).
 
 ## Pipeline
 

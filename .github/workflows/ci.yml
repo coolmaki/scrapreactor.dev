@@ -2,8 +2,9 @@ name: CI
 
 on:
   push:
+    branches: [live]
   pull_request:
-    branches: [main]
+    branches: [live]
 
 jobs:
   verify:
