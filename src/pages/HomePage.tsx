@@ -1,4 +1,4 @@
-import type { Navigate } from "../shared/navigation";
+import type { Navigate } from "@/shared/navigation";
 
 const SUBLINES = [
   "Shipped hot, tested never.",
@@ -18,10 +18,14 @@ export default function HomePage(props: { onNavigate: Navigate }) {
 
   return (
     <section class="home-hero" aria-labelledby="home-heading">
-      <h1 id="home-heading"><span style={{ color: 'var(--accent)' }}>scrapreactor</span>.dev</h1>
+      <h1 id="home-heading">
+        <span style={{ color: "var(--accent)" }}>scrapreactor</span>.dev
+      </h1>
       <p class="hero-tagline">Instruments of dubious stability.</p>
       <small class="hero-subline">"{subline}"</small>
-      <a class="primary-link" href="/tools" onClick={(event) => props.onNavigate(event, "/tools")}>[enter]</a>
+      <a class="primary-link" href="/tools" onClick={(event) => props.onNavigate(event, "/tools")}>
+        [enter]
+      </a>
     </section>
   );
 }

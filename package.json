@@ -10,9 +10,11 @@
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --max-warnings=0 .",
     "secrets": "secretlint \"**/*\"",
+    "format": "oxfmt --write src/ tests/ vite.config.ts oxlint.config.ts playwright.config.ts",
+    "format:check": "oxfmt --check src/ tests/ vite.config.ts oxlint.config.ts playwright.config.ts",
     "build": "npm run typecheck && vite build",
     "test:e2e": "playwright test",
-    "check": "npm run lint && npm run secrets && npm run build && npm run test:e2e"
+    "check": "npm run format:check && npm run lint && npm run secrets && npm run build && npm run test:e2e"
   },
   "dependencies": {
     "@solidjs/web": "^2.0.6",
@@ -24,6 +26,7 @@
     "@solidjs/vite-plugin": "^3.0.1",
     "@types/node": "^26.6.12",
     "eslint-plugin-solid": "0.18.1",
+    "oxfmt": "^0.85.0",
     "oxlint": "1.100.0",
     "secretlint": "15.5.0",
     "typescript": "^7.1.2",
