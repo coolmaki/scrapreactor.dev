@@ -61,9 +61,20 @@ export default function App() {
     if (!account && !PUBLIC_PATHS.includes(current)) {
       window.history.replaceState(null, "", "/");
       setPath("/");
+      return;
     } else if (account && current === "/") {
       window.history.replaceState(null, "", "/apps");
       setPath("/apps");
+      return;
+    }
+
+    // Synthetic history entry: when arriving directly at a deep-linked
+    // app page, insert /apps before it so the back button lands on the
+    // app catalog instead of leaving the site.
+    if (account && current in APP_PATHS && !sessionStorage.getItem("syntheticBackInserted")) {
+      sessionStorage.setItem("syntheticBackInserted", "1");
+      window.history.replaceState(null, "", "/apps");
+      window.history.pushState(null, "", current);
     }
   });
 

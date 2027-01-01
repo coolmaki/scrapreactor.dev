@@ -8,3 +8,6 @@ playwright-report/
 !.env.example
 .playwright/
 .playwright-cli/
+.direnv/
+.result/
+flake.lock
